@@ -1,0 +1,5 @@
+services:
+  web: #Interacts with web service
+    build: .
+    ports:
+      - "8000:8000"
