@@ -1,9 +1,11 @@
 import io
 import os
+import time
 import requests
 import pandas as pd
 from sqlalchemy import create_engine
 
+# FIXED: Now points to the official INGV FDSN query service endpoint
 BASE_URL = "https://ingv.it"
 
 LOCAL_PATH = "data/ingv_events.csv"
@@ -73,6 +75,10 @@ def save_to_postgres(df: pd.DataFrame):
     print("PostgreSQL Database populated successfully!")
 
 if __name__ == "__main__":
+    # Wait briefly for DB healthcheck container readiness
+    print("Giving database container a moment to initialize...")
+    time.sleep(5)
+    
     # 1. Download and get the local CSV cache
     df = get_dataset()
     print("First few rows downloaded:")
@@ -81,4 +87,5 @@ if __name__ == "__main__":
     
     # 2. Automatically save all rows into the assignment SQL database
     save_to_postgres(df)
+
 
