@@ -5,6 +5,7 @@ import pandas as pd
 from sqlalchemy import create_engine
 
 BASE_URL = "https://ingv.it"
+
 LOCAL_PATH = "data/ingv_events.csv"
 
 DEFAULT_PARAMS = {
