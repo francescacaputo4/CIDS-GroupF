@@ -24,7 +24,7 @@ We will measure the execution time of core data loading and indexing queries, pe
 # CIDS-GroupF
 1) Start Docker
 2) In a terminal within the project folder, run this to start everything:
-docker compose build --no-cache app
+docker compose build --no-cache app loader
 3) After docker has finished building, run:
 docker compose up
 4) Navigate to http://localhost:8501/
