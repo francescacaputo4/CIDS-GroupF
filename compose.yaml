@@ -38,7 +38,7 @@ services:
       DB_TABLE: earthquakes
     depends_on:
       loader:
-        condition: service_started
+        condition: service_completed_successfully
 
 volumes:
   db_data:
