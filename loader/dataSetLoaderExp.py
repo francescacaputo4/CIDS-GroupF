@@ -1,18 +1,20 @@
 import io
 import os
 import time
-import requests
+from datetime import datetime, timezone
+
 import pandas as pd
+import requests
 from sqlalchemy import create_engine
 
-# FIXED: Now points to the official INGV FDSN query service endpoint
 BASE_URL = "https://webservices.ingv.it/fdsnws/event/1/query"
-
 LOCAL_PATH = "data/ingv_events.csv"
 
+# NEW: how many years back to fetch (override with YEARS_BACK in compose.yaml)
+YEARS_BACK = int(os.getenv("YEARS_BACK", "4"))
+
+# starttime/endtime removed: they are now computed at runtime
 DEFAULT_PARAMS = {
-    "starttime": "2020-01-01",
-    "endtime": "2024-12-31",
     "minmag": 2,
     "minlat": 35,
     "maxlat": 48,
@@ -20,6 +22,7 @@ DEFAULT_PARAMS = {
     "maxlon": 19,
     "format": "text",
 }
+
 
 def fetch_events(params: dict | None = None) -> pd.DataFrame:
     """Query the INGV FDSN event service and return a DataFrame."""
@@ -31,59 +34,73 @@ def fetch_events(params: dict | None = None) -> pd.DataFrame:
     if r.status_code == 204 or not r.text.strip():
         return pd.DataFrame()
 
-    # Format is pipe-delimited; the header line starts with '#'
     df = pd.read_csv(io.StringIO(r.text), sep="|")
     df.columns = [c.lstrip("#").strip() for c in df.columns]
     df["Time"] = pd.to_datetime(df["Time"], errors="coerce")
     return df
 
-def fetch_events_by_year(start_year: int, end_year: int) -> pd.DataFrame:
-    """Fetch one year at a time, in case the service limits results per request."""
+
+# NEW: replaces fetch_events_by_year
+def fetch_events_rolling(years: int = YEARS_BACK) -> pd.DataFrame:
+    """Fetch the last `years` years up to now, one year per request."""
+    end = datetime.now(timezone.utc).replace(tzinfo=None, microsecond=0)
+    start = pd.Timestamp(end) - pd.DateOffset(years=years)
+    end = pd.Timestamp(end)
+
+    fmt = "%Y-%m-%dT%H:%M:%S"
     frames = []
-    for year in range(start_year, end_year + 1):
-        print(f"Fetching {year}...")
-        df = fetch_events({
-            "starttime": f"{year}-01-01",
-            "endtime": f"{year}-12-31T23:59:59",
-        })
-        frames.append(df)
-    return pd.concat(frames, ignore_index=True)
+    cur = start
+    while cur < end:
+        nxt = min(cur + pd.DateOffset(years=1), end)
+        print(f"Fetching {cur.date()} to {nxt.date()}...")
+        frames.append(fetch_events({
+            "starttime": cur.strftime(fmt),
+            "endtime": nxt.strftime(fmt),
+        }))
+        cur = nxt
+
+    frames = [f for f in frames if not f.empty]
+    if not frames:
+        return pd.DataFrame()
+    df = pd.concat(frames, ignore_index=True)
+    # events on a chunk boundary can appear twice
+    return df.drop_duplicates(subset="EventID").reset_index(drop=True)
+
 
 def get_dataset(refresh: bool = False) -> pd.DataFrame:
     """Return the cached CSV if present, otherwise download and cache it."""
     if os.path.exists(LOCAL_PATH) and not refresh:
         return pd.read_csv(LOCAL_PATH, parse_dates=["Time"])
 
-    df = fetch_events_by_year(2020, 2024)
-    os.makedirs(os.path.dirname(LOCAL_PATH), exist_ok=True)
-    df.to_csv(LOCAL_PATH, index=False)
+    df = fetch_events_rolling(YEARS_BACK)   # CHANGED
+    if not df.empty:
+        os.makedirs(os.path.dirname(LOCAL_PATH), exist_ok=True)
+        df.to_csv(LOCAL_PATH, index=False)
     return df
+
 
 def save_to_postgres(df: pd.DataFrame):
     """Upload the DataFrame directly into the Docker PostgreSQL database."""
     if df.empty:
         print("No data to save.")
         return
-        
+
     print("Connecting to PostgreSQL database...")
-    # Uses the credentials matching our compose.yaml structure
     engine = create_engine("postgresql+psycopg2://team:teampassword@db:5432/earthquakes")
-    
+
     print("Writing data into 'earthquakes' table...")
-    # automatically creates the table schema and drops/replaces older runs
     df.to_sql("earthquakes", con=engine, if_exists="replace", index=False)
     print("PostgreSQL Database populated successfully!")
 
+
 if __name__ == "__main__":
-    # Wait briefly for DB healthcheck container readiness
     print("Giving database container a moment to initialize...")
     time.sleep(5)
-    
-    # 1. Download and get the local CSV cache
-    df = get_dataset()
+
+    # CHANGED: refresh=True so a stale cached CSV is never reused
+    df = get_dataset(refresh=True)
     print("First few rows downloaded:")
     print(df.head())
     print(f"Dataset shape: {df.shape}")
-    
-    # 2. Automatically save all rows into the assignment SQL database
+
     save_to_postgres(df)
