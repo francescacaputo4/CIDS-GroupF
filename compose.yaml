@@ -35,6 +35,7 @@ services:
       DB_NAME: earthquakes
       DB_USER: team
       DB_PASSWORD: teampassword
+      DB_TABLE: earthquakes
     depends_on:
       loader:
         condition: service_started

@@ -6,7 +6,7 @@ import pandas as pd
 from sqlalchemy import create_engine
 
 # FIXED: Now points to the official INGV FDSN query service endpoint
-BASE_URL = "https://ingv.it"
+BASE_URL = "https://webservices.ingv.it/fdsnws/event/1/query"
 
 LOCAL_PATH = "data/ingv_events.csv"
 
@@ -67,7 +67,7 @@ def save_to_postgres(df: pd.DataFrame):
         
     print("Connecting to PostgreSQL database...")
     # Uses the credentials matching our compose.yaml structure
-    engine = create_engine("postgresql://team:teampassword@db:5432/earthquakes")
+    engine = create_engine("postgresql+psycopg2://team:teampassword@db:5432/earthquakes")
     
     print("Writing data into 'earthquakes' table...")
     # automatically creates the table schema and drops/replaces older runs
