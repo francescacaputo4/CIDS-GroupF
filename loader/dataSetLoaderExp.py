@@ -87,5 +87,3 @@ if __name__ == "__main__":
     
     # 2. Automatically save all rows into the assignment SQL database
     save_to_postgres(df)
-
-

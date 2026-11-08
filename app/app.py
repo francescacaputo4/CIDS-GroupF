@@ -1,4 +1,4 @@
 import streamlit as st
 
-st.title("Monitoraggio Terremoti in Tempo Reale")
-st.write("Benvenuti nella dashboard del Team! Qui verranno mostrati i dati analizzati dal database.")
+st.title("INGV Earthquake Monitoring Dashboard")
+st.write("Welcome! This dashboard will display seismic data fetched from the PostgreSQL database.")
