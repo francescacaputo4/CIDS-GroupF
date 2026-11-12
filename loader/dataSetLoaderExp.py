@@ -97,10 +97,25 @@ if __name__ == "__main__":
     print("Giving database container a moment to initialize...")
     time.sleep(5)
 
+    # Performance measurement (Requirement 5): time each step with perf_counter
+    t_start = time.perf_counter()
+
     # CHANGED: refresh=True so a stale cached CSV is never reused
     df = get_dataset(refresh=True)
+    t_download = time.perf_counter() - t_start
     print("First few rows downloaded:")
     print(df.head())
     print(f"Dataset shape: {df.shape}")
 
+    t_insert_start = time.perf_counter()
     save_to_postgres(df)
+    t_insert = time.perf_counter() - t_insert_start
+
+    csv_mb = os.path.getsize(LOCAL_PATH) / 1_000_000 if os.path.exists(LOCAL_PATH) else 0
+    print("\n===== MEASUREMENTS =====")
+    print(f"Years loaded:        {YEARS_BACK}")
+    print(f"Rows loaded:         {len(df)}")
+    print(f"Raw CSV size:        {csv_mb:.2f} MB")
+    print(f"Download time:       {t_download:.1f} s")
+    print(f"Insert into DB time: {t_insert:.1f} s")
+    print(f"Total loader time:   {time.perf_counter() - t_start:.1f} s")
