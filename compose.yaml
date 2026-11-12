@@ -22,6 +22,7 @@ services:
       DB_NAME: earthquakes
       DB_USER: team
       DB_PASSWORD: teampassword
+      YEARS_BACK: ${YEARS_BACK:-4}   # measurements: 1 = 25%, 2 = 50%, 4 = 100% of the data
     depends_on:
       db:
         condition: service_healthy
