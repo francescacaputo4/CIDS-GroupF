@@ -21,6 +21,26 @@ The end-user accesses a clean dashboard built with **Streamlit** (accessible via
 6. **What will you measure?**
 We will measure the execution time of core data loading and indexing queries, peak container memory allocation using `docker stats`, and total database disk space occupancy across three data scales: **25%, 50%, and 100%**.
 
+## Architecture
+
+```mermaid
+flowchart LR
+    INGV["INGV web service<br/>(internet)"] -- "earthquake data<br/>(pipe-separated text)" --> loader
+    subgraph compose["docker compose up"]
+        loader["loader<br/>Python + pandas"] -- "rows (INSERT)" --> db[("db<br/>PostgreSQL 16<br/>volume: db_data")]
+        db -- "SQL queries" --> app["app<br/>Streamlit"]
+    end
+    app -- "web page on port 8501" --> user["User's browser"]
+```
+
+| Container | What it does |
+|---|---|
+| `db` | PostgreSQL 16 database. Stores the `earthquakes` table. A volume keeps the data when the containers stop. |
+| `loader` | Python script. Downloads the last years of earthquakes from INGV, one year per request, and writes them into the database. Then it stops. |
+| `app` | Streamlit dashboard. Reads the data from the database with SQL and shows it in the browser at http://localhost:8501. |
+
+The containers reach each other by service name (`db`), not `localhost`. Docker Compose starts them in order: `db` → `loader` (when the database is healthy) → `app` (when the loader has finished).
+
 ## Measurements (Requirement 5)
 
 **Laptop:** MacBook Air M2 (Docker limit 3.8 GB RAM). **Data:** INGV earthquakes in Italy, magnitude ≥ 2.
