@@ -10,5 +10,9 @@ except Exception as e:
     st.error(f"Could not load data from table '{TABLE}': {e}")
     st.stop()
 
+
+
+HIDE_COL = ["catalog", "contributor", "contributorid", "magauthor", "eventtype"]
+
 st.caption(f"{len(df):,} rows")
-st.dataframe(df, use_container_width=True)
+st.dataframe(df.drop(columns=HIDE_COL), use_container_width=True)
