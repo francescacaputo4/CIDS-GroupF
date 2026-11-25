@@ -75,37 +75,45 @@ The containers reach each other by service name (`db`), not `localhost`. Docker 
 
 ## Measurements 
 
-**Laptop:** MacBook Air M2 (Docker limit 3.8 GB RAM). **Data:** INGV earthquakes in Italy, magnitude ≥ 2.
-Query times are the average of 3 runs. Loader times are one run. Before each size we ran `docker compose down -v` (empty database).
+**Laptop:** MacBook Air M2 (Docker limit 3.8 GB RAM). **Data:** INGV earthquakes in and around Italy, magnitude ≥ 2.
+All measurements were taken on the same laptop on 25 November 2026. Every size was measured 3 times, alternating the order (1 → 2 → 4 years, three times), and every run started from an empty database (`docker compose down -v`). The table shows the average of the 3 runs; each query time is itself the average of 3 executions.
 
 | Measurement | 25% (1 year) | 50% (2 years) | 100% (4 years) |
 |---|---|---|---|
-| Rows loaded | 2,148 | 3,884 | 8,263 |
-| Raw CSV size | 0.25 MB | 0.46 MB | 1.00 MB |
-| Download time | 1.2 s | 2.0 s | 4.5 s |
-| Insert into DB time | 0.3 s | 0.2 s | 0.5 s |
-| Total loader time | 1.5 s | 2.2 s | 5.0 s |
-| Query "events per year": no index / with index | 1.0 / 0.7 ms | 1.6 / 1.3 ms | 3.4 / 2.5 ms |
-| Query "events by magnitude band": no index / with index | 0.5 / 0.5 ms | 1.0 / 0.8 ms | 1.9 / 1.3 ms |
+| Rows loaded | 2,187 | 3,934 | 8,165 |
+| Raw CSV size | 0.26 MB | 0.46 MB | 0.98 MB |
+| Download time | 1.0 s | 2.0 s | 4.6 s |
+| Insert into DB time | 0.2 s | 0.2 s | 0.4 s |
+| **Total loader time** | **1.2 s** | **2.3 s** | **5.0 s** |
+| Query "events per year": no index / with index | 1.0 / 0.8 ms | 1.5 / 1.2 ms | 2.8 / 2.5 ms |
+| Query "events by magnitude band": no index / with index | 0.6 / 0.5 ms | 0.9 / 0.8 ms | 1.6 / 1.3 ms |
 | Query "strong events (M ≥ 4)": no index / with index | 0.5 / 0.2 ms | 0.6 / 0.3 ms | 1.0 / 0.4 ms |
-| Query "events in the last month": no index / with index | 1.6 / 1.2 ms | 2.2 / 1.2 ms | 2.9 / 1.3 ms |
-| Table size on disk (with indexes) | 488 kB | 816 kB | 1,664 kB |
-| Database size on disk | 8.1 MB | 8.4 MB | 9.2 MB |
-| RAM – `db` container (`docker stats`) | 74.8 MB | 55.9 MB | 27.6 MB |
-| RAM – `app` container (`docker stats`) | 69.1 MB | 44.0 MB | 42.3 MB |
+| Query "events in the last month": no index / with index | 1.3 / 0.9 ms | 1.6 / 0.9 ms | 2.4 / 0.8 ms |
+| Table size on disk (with indexes) | 488 kB | 816 kB | 1,648 kB |
+| Database size on disk | 8,039 kB | 8,367 kB | 9,199 kB |
+| RAM – `db` container | 26 MB* | 27 MB | 26 MB |
+| RAM – `app` container | 42 MB* | 42 MB | 42 MB |
+
+\* Without the very first run of the day, when the Docker images had just been rebuilt (db 106 MB, app 69 MB). In the other two runs the values were the same as for 2 and 4 years.
+
+**Total loader time, the 3 runs:**
+
+| | Run 1 | Run 2 | Run 3 | Average |
+|---|---|---|---|---|
+| 1 year | 1.2 s | 1.2 s | 1.1 s | 1.2 s |
+| 2 years | 2.3 s | 2.0 s | 2.6 s | 2.3 s |
+| 4 years | 5.1 s | 4.8 s | 5.1 s | 5.0 s |
 
 **How we measured**
 1. `docker compose down -v` to start from an empty database.
-2. `YEARS_BACK=1 docker compose up --build` (then 2 and 4): at the end the loader prints the `MEASUREMENTS` block.
-3. In a second terminal: `docker stats --no-stream` for memory.
-4. `YEARS_BACK=1 docker compose run --rm loader python benchmark.py` (then 2 and 4) for query times and disk size.
+2. `YEARS_BACK=1 docker compose up --build` (or 2, or 4): at the end the loader prints the `MEASUREMENTS` block.
+3. In a second terminal: `docker stats --no-stream` for memory (taken after loading, when the loader container has already stopped).
+4. `YEARS_BACK=1 docker compose run --rm loader python benchmark.py` (or 2, or 4) for query times and disk size.
 
 **What the numbers mean**
-- **Loading time grows linearly with the data.** 4× more rows → about 4× more download time (1.2 s → 4.5 s), because the loader sends one request to INGV per year (~1 s each). Writing into PostgreSQL stays under 1 s, so the bottleneck is the network, not the database.
-- **The index on time keeps the "last month" query constant.** Without index it slows down as the table grows (1.6 → 2.9 ms) because PostgreSQL reads every row; with the index it stays at ~1.2 ms, because it jumps directly to the last month, which always contains about the same number of events.
-- **The index on magnitude makes the "strong events" query 2–3× faster**, since only a few rows have M ≥ 4.
-- **Indexes help only a little for "events per year"** (e.g. 3.4 → 2.5 ms): to count by year the database must still read every row, so the time keeps growing with the data (1.0 → 3.4 ms without index).
-- **Disk space grows linearly** (table: 488 kB → 1.6 MB, close to the raw CSV size). The whole database stays around 8–9 MB because about 8 MB are PostgreSQL's own system files.
-- **Memory does not depend on the data size** at this scale: the `db` container uses 28–75 MB, the `app` 42–69 MB. The differences depend on PostgreSQL's cache (the 1-year run started from a database that had already been used), not on the number of earthquakes. All containers together use less than 5% of the available RAM.
-
-
+- Loading time grows with the data: 4 years take about 4 times longer than 1 year (1.2 s vs 5.0 s). Most of the time is the download from INGV (one request per year), while inserting into PostgreSQL takes less than 0.5 s. So the slow part is the network, and this is also why the times change a bit between runs.
+- With the index on time, the "last month" query stays at about 0.9 ms even with more data. Without the index it gets slower (1.3 → 2.4 ms) because the database has to read all the rows.
+- The index on magnitude makes the "strong events" query about 2–3 times faster.
+- For "events per year" the index helps only a little, because the database still has to count all the rows.
+- Disk space grows with the data (488 kB → 1.6 MB for the table). The full database is about 8–9 MB because PostgreSQL has its own system files.
+- Memory stays the same with 1, 2 or 4 years (about 26 MB for the database and 42 MB for the app). Only the first run of the day used more.
